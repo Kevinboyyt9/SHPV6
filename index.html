@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<meta name="theme-color" content="#0f0f1a"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="Study Hub"/>
+<meta name="description" content="Pro Study Hub — Ultimate study companion with tracker, SRS, habits, flashcards and more."/>
+<title>Pro Study Hub</title>
+
+<!-- Web App Manifest (inline via data URI for single-file) -->
+<link rel="manifest" href="data:application/json,%7B%22name%22%3A%22Pro%20Study%20Hub%22%2C%22short_name%22%3A%22StudyHub%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%230f0f1a%22%2C%22theme_color%22%3A%22%237c3aed%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage%2Fsvg%2Bxml%2C%253Csvg%2520xmlns%3D%2527http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%2527%2520viewBox%3D%25270%25200%2520100%2520100%2527%253E%253Crect%2520width%3D%2527100%2527%2520height%3D%2527100%2527%2520rx%3D%252720%2527%2520fill%3D%2527%25237c3aed%2527%2F%253E%253Ctext%2520y%3D%2527.9em%2527%2520font-size%3D%252780%2527%2520x%3D%252710%2527%253E%25F0%259F%258E%2593%253C%2Ftext%253E%253C%2Fsvg%253E%22%2C%22sizes%22%3A%22any%22%2C%22type%22%3A%22image%2Fsvg%2Bxml%22%7D%5D%7D"/>
+
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;overflow:hidden;}
+  #root{height:100%;overflow:hidden;}
+  /* Prevent iOS bounce */
+  body{overscroll-behavior:none;-webkit-overflow-scrolling:touch;}
+</style>
+
+<!-- React 18 via CDN (cached by SW after first load) -->
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<!-- Babel standalone for JSX (also cached) -->
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+// ─── THEMES ──────────────────────────────────────────────────────────────────
+const THEMES = {
+  default: { name:"Midnight Scholar", bg:"#0f0f1a", surface:"#1a1a2e", card:"#16213e", accent:"#7c3aed", accent2:"#a78bfa", text:"#e2e8f0", muted:"#94a3b8", border:"#2d3748", success:"#10b981", warning:"#f59e0b", danger:"#ef4444" },
+  aura:    { name:"Aura Nebula",      bg:"#0d0d1f", surface:"#1a0a2e", card:"#1e0f3a", accent:"#c084fc", accent2:"#f0abfc", text:"#f3e8ff", muted:"#c4b5fd", border:"#3b1f6e", success:"#34d399", warning:"#fbbf24", danger:"#f87171" },
+  solar:   { name:"Solar Flare",      bg:"#0c0a00", surface:"#1a1400", card:"#201a00", accent:"#f59e0b", accent2:"#fcd34d", text:"#fffbeb", muted:"#d97706", border:"#44380a", success:"#6ee7b7", warning:"#fde68a", danger:"#fca5a5" },
+  ocean:   { name:"Deep Ocean",       bg:"#020b14", surface:"#042a44", card:"#063456", accent:"#06b6d4", accent2:"#67e8f9", text:"#e0f7fa", muted:"#4dd0e1", border:"#0a4a6b", success:"#34d399", warning:"#fbbf24", danger:"#f87171" },
+  rose:    { name:"Rose Garden",      bg:"#1a0010", surface:"#2a0018", card:"#350020", accent:"#f43f5e", accent2:"#fb7185", text:"#ffe4e6", muted:"#fda4af", border:"#6b001e", success:"#34d399", warning:"#fbbf24", danger:"#ef4444" },
+  forest:  { name:"Emerald Forest",   bg:"#031208", surface:"#0a2a14", card:"#0f3a1c", accent:"#22c55e", accent2:"#86efac", text:"#dcfce7", muted:"#4ade80", border:"#166534", success:"#86efac", warning:"#fbbf24", danger:"#f87171" },
+  light:   { name:"Clean Light",      bg:"#f8fafc", surface:"#ffffff", card:"#f1f5f9", accent:"#6366f1", accent2:"#818cf8", text:"#0f172a", muted:"#64748b", border:"#e2e8f0", success:"#10b981", warning:"#f59e0b", danger:"#ef4444" },
+};
+
+const STORAGE_KEY = "psh_data_v2";
+const defaultData = { studySessions:[], dailyGoal:8, subjects:[], papers:[], srsItems:[], flashcards:[], sleepLogs:[], countdowns:[], tasks:[], habits:[], settings:{ theme:"default", dailyGoal:8 } };
+
+function loadData(){ try{ return {...defaultData,...JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")}; }catch{ return defaultData; } }
+function saveData(d){ try{ localStorage.setItem(STORAGE_KEY,JSON.stringify(d)); }catch{} }
+function formatTime(sec){ const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),s=sec%60; return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`; }
+function today(){ return new Date().toISOString().split("T")[0]; }
+function addDays(d,n){ const dt=new Date(d); dt.setDate(dt.getDate()+n); return dt.toISOString().split("T")[0]; }
+
+// ─── APP ─────────────────────────────────────────────────────────────────────
+function App() {
+  const [data,setData]=useState(loadData);
+  const [tab,setTab]=useState("dashboard");
+  const [theme,setTheme]=useState(()=>loadData().settings?.theme||"default");
+  const t=THEMES[theme]||THEMES.default;
+  const update=useCallback((fn)=>{ setData(prev=>{ const next=fn(prev); saveData(next); return next; }); },[]);
+
+  const css=`
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{font-family:'Segoe UI',system-ui,sans-serif;background:${t.bg};color:${t.text};min-height:100vh;}
+    ::-webkit-scrollbar{width:4px;} ::-webkit-scrollbar-track{background:${t.surface};} ::-webkit-scrollbar-thumb{background:${t.accent};border-radius:4px;}
+    input,select,textarea{background:${t.surface};color:${t.text};border:1px solid ${t.border};border-radius:8px;padding:8px 12px;font-size:14px;outline:none;width:100%;}
+    input:focus,select:focus,textarea:focus{border-color:${t.accent};}
+    button{cursor:pointer;border:none;border-radius:8px;font-size:14px;transition:all .2s;}
+    .btn-primary{background:${t.accent};color:#fff;padding:8px 16px;}
+    .btn-primary:hover{opacity:.85;}
+    .btn-danger{background:${t.danger};color:#fff;padding:6px 12px;}
+    .btn-ghost{background:transparent;color:${t.muted};padding:6px 12px;border:1px solid ${t.border};}
+    .btn-ghost:hover{background:${t.surface};color:${t.text};}
+    .card{background:${t.card};border:1px solid ${t.border};border-radius:14px;padding:18px;}
+  `;
+
+  const navItems=[
+    {id:"dashboard",icon:"🏠",label:"Home"},
+    {id:"tracker",  icon:"⏱️",label:"Tracker"},
+    {id:"syllabus", icon:"📚",label:"Syllabus"},
+    {id:"srs",      icon:"🧠",label:"SRS"},
+    {id:"stats",    icon:"📊",label:"Stats"},
+    {id:"habits",   icon:"🔥",label:"Habits"},
+    {id:"tasks",    icon:"✅",label:"Tasks"},
+    {id:"tools",    icon:"🛠️",label:"Tools"},
+  ];
+
+  return (
+    <>
+      <style>{css}</style>
+      <div style={{display:"flex",flexDirection:"column",height:"100vh",maxWidth:900,margin:"0 auto"}}>
+        <Header t={t} tab={tab}/>
+        <div style={{flex:1,padding:"16px",paddingBottom:80,overflowY:"auto",WebkitOverflowScrolling:"touch"}}>
+          {tab==="dashboard" && <Dashboard data={data} update={update} t={t} setTab={setTab}/>}
+          {tab==="tracker"   && <StudyTracker data={data} update={update} t={t}/>}
+          {tab==="syllabus"  && <SyllabusTracker data={data} update={update} t={t}/>}
+          {tab==="srs"       && <SRS data={data} update={update} t={t}/>}
+          {tab==="stats"     && <PerformanceStats data={data} update={update} t={t}/>}
+          {tab==="habits"    && <HabitTracker data={data} update={update} t={t}/>}
+          {tab==="tasks"     && <TaskPage data={data} update={update} t={t}/>}
+          {tab==="tools"     && <Tools data={data} update={update} t={t} theme={theme} setTheme={setTheme}/>}
+          {tab==="arena"     && <ExamArena data={data} update={update} t={t} setTab={setTab}/>}
+        </div>
+        <BottomNav navItems={navItems} tab={tab} setTab={setTab} t={t}/>
+      </div>
+    </>
+  );
+}
+
+function Header({t,tab}){
+  const titles={dashboard:"🎓 Pro Study Hub",tracker:"⏱️ Study Tracker",syllabus:"📚 Syllabus",srs:"🧠 SRS Reviews",stats:"📊 Performance",habits:"🔥 Habit Tracker",tasks:"✅ Tasks",tools:"🛠️ Tools",arena:"⚔️ Exam Arena"};
+  const [online,setOnline]=useState(navigator.onLine);
+  useEffect(()=>{ const on=()=>setOnline(true),off=()=>setOnline(false); window.addEventListener("online",on); window.addEventListener("offline",off); return()=>{ window.removeEventListener("online",on); window.removeEventListener("offline",off); }; },[]);
+  return(
+    <div style={{background:`linear-gradient(135deg,${t.surface},${t.card})`,borderBottom:`1px solid ${t.border}`,padding:"12px 16px",display:"flex",alignItems:"center",gap:12,flexShrink:0}}>
+      <span style={{fontSize:18,fontWeight:700,color:t.accent2}}>{titles[tab]||"Pro Study Hub"}</span>
+      <div style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:8}}>
+        <span title={online?"Online":"Offline — app works without internet"} style={{fontSize:10,padding:"2px 7px",borderRadius:10,background:online?`${t.success}22`:`${t.warning}22`,color:online?t.success:t.warning,border:`1px solid ${online?t.success:t.warning}55`}}>{online?"🟢 Online":"🔴 Offline"}</span>
+        <span style={{fontSize:11,color:t.muted}}>{new Date().toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}</span>
+      </div>
+    </div>
+  );
+}
+
+function BottomNav({navItems,tab,setTab,t}){
+  return(
+    <div style={{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:900,background:t.surface,borderTop:`1px solid ${t.border}`,display:"flex",justifyContent:"space-around",padding:"6px 2px",zIndex:100,flexShrink:0}}>
+      {navItems.map(n=>(
+        <button key={n.id} onClick={()=>setTab(n.id)} style={{background:"none",border:"none",display:"flex",flexDirection:"column",alignItems:"center",gap:1,padding:"3px 4px",borderRadius:8,cursor:"pointer",flex:1,color:tab===n.id?t.accent:t.muted,transition:"all .2s",minWidth:0}}>
+          <span style={{fontSize:17}}>{n.icon}</span>
+          <span style={{fontSize:9,fontWeight:tab===n.id?700:400,whiteSpace:"nowrap"}}>{n.label}</span>
+          {tab===n.id&&<div style={{width:16,height:2,background:t.accent,borderRadius:4}}/>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ─── DASHBOARD ────────────────────────────────────────────────────────────────
+function Dashboard({data,update,t,setTab}){
+  const todaySessions=data.studySessions?.filter(s=>s.date===today())||[];
+  const todayHours=todaySessions.reduce((a,s)=>a+s.duration,0)/3600;
+  const goalMet=todayHours>=(data.settings?.dailyGoal||8);
+  const dueToday=(data.srsItems||[]).filter(i=>i.nextReview<=today()).length;
+  const completedTasks=(data.tasks||[]).filter(t=>t.completed).length;
+  const totalTasks=(data.tasks||[]).length;
+  const subjects=data.subjects||[];
+  const countdown=(data.countdowns||[])[0];
+  let daysLeft=null;
+  if(countdown){ daysLeft=Math.ceil((new Date(countdown.date)-new Date())/86400000); }
+
+  const statCards=[
+    {label:"Today's Study",value:`${todayHours.toFixed(1)}h`,icon:"⏱️",color:t.accent,sub:`Goal: ${data.settings?.dailyGoal||8}h`},
+    {label:"SRS Due",value:dueToday,icon:"🧠",color:dueToday>0?t.warning:t.success,sub:"reviews today"},
+    {label:"Tasks",value:`${completedTasks}/${totalTasks}`,icon:"✅",color:t.success,sub:"completed"},
+    {label:"Subjects",value:subjects.length,icon:"📚",color:t.accent2,sub:"tracked"},
+  ];
+
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:16}}>
+      {goalMet&&<div style={{background:`linear-gradient(135deg,${t.success}22,${t.success}44)`,border:`1px solid ${t.success}`,borderRadius:14,padding:"12px 16px",display:"flex",alignItems:"center",gap:10}}>
+        <span style={{fontSize:24}}>🏆</span>
+        <div><div style={{fontWeight:700,color:t.success}}>Daily Goal Achieved!</div><div style={{fontSize:12,color:t.muted}}>You studied {todayHours.toFixed(1)} hours today</div></div>
+      </div>}
+
+      {countdown&&daysLeft!==null&&(
+        <div style={{background:`linear-gradient(135deg,${t.accent}22,${t.accent2}33)`,border:`1px solid ${t.accent}`,borderRadius:14,padding:"16px",textAlign:"center"}}>
+          <div style={{fontSize:12,color:t.muted,marginBottom:4}}>{countdown.label}</div>
+          <div style={{fontSize:36,fontWeight:800,color:t.accent2}}>{daysLeft>0?daysLeft:"TODAY!"}</div>
+          <div style={{fontSize:12,color:t.muted}}>days remaining</div>
+        </div>
+      )}
+
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+        {statCards.map(c=>(
+          <div key={c.label} className="card" style={{textAlign:"center"}}>
+            <div style={{fontSize:24}}>{c.icon}</div>
+            <div style={{fontSize:26,fontWeight:800,color:c.color}}>{c.value}</div>
+            <div style={{fontSize:11,color:t.muted,fontWeight:600}}>{c.label}</div>
+            <div style={{fontSize:10,color:t.muted}}>{c.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="card">
+        <div style={{fontWeight:700,marginBottom:12,color:t.accent2}}>📈 Weekly Progress</div>
+        <WeeklyMiniChart data={data} t={t}/>
+      </div>
+
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
+        {[{label:"Start Study",icon:"⏱️",tab:"tracker",color:t.accent},{label:"Exam Arena",icon:"⚔️",tab:"arena",color:t.warning},{label:"Flashcards",icon:"🃏",tab:"tools",color:t.success}].map(btn=>(
+          <button key={btn.tab} onClick={()=>setTab(btn.tab)} style={{background:`${btn.color}22`,border:`1px solid ${btn.color}66`,color:btn.color,borderRadius:12,padding:"12px 6px",fontSize:12,fontWeight:700,cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
+            <span style={{fontSize:20}}>{btn.icon}</span>{btn.label}
+          </button>
+        ))}
+      </div>
+
+      {subjects.length>0&&(
+        <div className="card">
+          <div style={{fontWeight:700,marginBottom:12,color:t.accent2}}>📚 Subject Progress</div>
+          {subjects.map(sub=>{
+            const tasks=sub.units?.flatMap(u=>u.tasks||[])||[];
+            const done=tasks.filter(tk=>tk.done).length;
+            const pct=tasks.length?Math.round((done/tasks.length)*100):0;
+            return(
+              <div key={sub.id} style={{marginBottom:10}}>
+                <div style={{display:"flex",justifyContent:"space-between",fontSize:13,marginBottom:4}}>
+                  <span style={{color:sub.color||t.accent}}>{sub.name}</span>
+                  <span style={{color:t.muted}}>{pct}%</span>
+                </div>
+                <div style={{background:t.border,borderRadius:8,height:6}}>
+                  <div style={{background:sub.color||t.accent,borderRadius:8,height:6,width:`${pct}%`,transition:"width .5s"}}/>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="card" style={{fontSize:11,color:t.muted,textAlign:"center",padding:"10px"}}>
+        📱 <strong style={{color:t.accent2}}>Install as App</strong> — tap your browser's Share / Add to Home Screen for offline use
+      </div>
+    </div>
+  );
+}
+
+function WeeklyMiniChart({data,t}){
+  const days=Array.from({length:7},(_,i)=>{ const d=new Date(); d.setDate(d.getDate()-6+i); return d.toISOString().split("T")[0]; });
+  const hours=days.map(d=>{ const s=(data.studySessions||[]).filter(s=>s.date===d); return Math.min((s.reduce((a,x)=>a+x.duration,0)/3600),24); });
+  const max=Math.max(...hours,data.settings?.dailyGoal||8);
+  return(
+    <div style={{display:"flex",alignItems:"flex-end",gap:6,height:80}}>
+      {days.map((d,i)=>{
+        const h=hours[i],pct=max>0?(h/max)*100:0;
+        const goalPct=((data.settings?.dailyGoal||8)/max)*100;
+        const isToday=d===today();
+        return(
+          <div key={d} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:3,height:"100%",justifyContent:"flex-end"}}>
+            <div style={{width:"100%",background:t.border,borderRadius:4,height:"100%",position:"relative",display:"flex",alignItems:"flex-end"}}>
+              <div style={{width:"100%",background:h>=(data.settings?.dailyGoal||8)?t.success:(isToday?t.accent2:t.accent),borderRadius:4,height:`${pct}%`,transition:"height .5s",minHeight:h>0?3:0}}/>
+              <div style={{position:"absolute",width:"100%",height:1,background:t.warning,bottom:`${goalPct}%`}}/>
+            </div>
+            <span style={{fontSize:9,color:isToday?t.accent2:t.muted}}>{new Date(d).toLocaleDateString("en",{weekday:"narrow"})}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ─── STUDY TRACKER ────────────────────────────────────────────────────────────
+function StudyTracker({data,update,t}){
+  const [running,setRunning]=useState(false);
+  const [elapsed,setElapsed]=useState(0);
+  const [note,setNote]=useState("");
+  const [goalInput,setGoalInput]=useState(data.settings?.dailyGoal||8);
+  const ref=useRef(null);
+  useEffect(()=>{ if(running){ref.current=setInterval(()=>setElapsed(e=>e+1),1000);} else clearInterval(ref.current); return()=>clearInterval(ref.current); },[running]);
+  const todaySessions=(data.studySessions||[]).filter(s=>s.date===today());
+  const todayTotal=todaySessions.reduce((a,s)=>a+s.duration,0);
+  const goal=(data.settings?.dailyGoal||8)*3600;
+  const progress=Math.min(100,(todayTotal/goal)*100);
+  const goalMet=todayTotal>=goal;
+  function stop(){ if(elapsed<10){setRunning(false);setElapsed(0);return;} update(d=>({...d,studySessions:[...(d.studySessions||[]),{date:today(),duration:elapsed,note,ts:Date.now()}]})); setRunning(false);setElapsed(0);setNote(""); }
+  const last7=Array.from({length:7},(_,i)=>{ const d=new Date(); d.setDate(d.getDate()-6+i); return d.toISOString().split("T")[0]; });
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:16}}>
+      <div className="card" style={{textAlign:"center",border:goalMet?`2px solid ${t.success}`:`1px solid ${t.border}`,boxShadow:goalMet?`0 0 20px ${t.success}44`:"none"}}>
+        <div style={{fontSize:52,fontWeight:800,fontFamily:"monospace",color:running?t.accent2:t.text,letterSpacing:2}}>{formatTime(elapsed)}</div>
+        <div style={{color:t.muted,fontSize:13,margin:"4px 0 16px"}}>{running?"🔴 Session active...":"Ready to study"}</div>
+        <div style={{display:"flex",gap:10,justifyContent:"center"}}>
+          {!running?<button className="btn-primary" style={{padding:"10px 28px",fontSize:15}} onClick={()=>setRunning(true)}>▶ Start</button>
+          :<><button onClick={()=>setRunning(false)} className="btn-ghost">⏸ Pause</button><button onClick={stop} className="btn-primary" style={{background:t.success}}>⏹ Save</button></>}
+        </div>
+        {running&&<input value={note} onChange={e=>setNote(e.target.value)} placeholder="Topic / note..." style={{marginTop:12}}/>}
+      </div>
+      <div className="card">
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
+          <span style={{fontWeight:700,color:t.accent2}}>Today's Progress</span>
+          <span style={{color:goalMet?t.success:t.muted,fontSize:13}}>{(todayTotal/3600).toFixed(1)}h / {data.settings?.dailyGoal||8}h {goalMet?"🏆":""}</span>
+        </div>
+        <div style={{background:t.border,borderRadius:8,height:12}}><div style={{background:goalMet?t.success:t.accent,borderRadius:8,height:12,width:`${progress}%`,transition:"width 1s"}}/></div>
+      </div>
+      <div className="card">
+        <div style={{fontWeight:700,color:t.accent2,marginBottom:12}}>📅 Daily Goal</div>
+        <div style={{display:"flex",gap:8,alignItems:"center"}}>
+          <input type="number" value={goalInput} onChange={e=>setGoalInput(e.target.value)} style={{width:80}} min={1} max={24}/>
+          <span style={{color:t.muted,fontSize:13}}>hours / day</span>
+          <button className="btn-primary" style={{marginLeft:"auto"}} onClick={()=>update(d=>({...d,settings:{...d.settings,dailyGoal:Number(goalInput)}}))}>Save</button>
+        </div>
+      </div>
+      <div className="card">
+        <div style={{fontWeight:700,color:t.accent2,marginBottom:12}}>📈 Last 7 Days</div>
+        <div style={{display:"flex",alignItems:"flex-end",gap:6,height:100}}>
+          {last7.map(d=>{
+            const sess=(data.studySessions||[]).filter(s=>s.date===d);
+            const h=Math.min(sess.reduce((a,s)=>a+s.duration,0)/3600,24);
+            const g=data.settings?.dailyGoal||8;
+            const pct=(h/Math.max(g+2,10))*100;
+            return(
+              <div key={d} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:3,height:"100%",justifyContent:"flex-end"}}>
+                <div style={{fontSize:9,color:t.muted}}>{h>0?h.toFixed(1):""}</div>
+                <div style={{width:"100%",background:t.border,borderRadius:4,height:"80%"}}>
+                  <div style={{background:h>=g?t.success:t.accent,borderRadius:4,height:`${pct}%`,transition:"height .5s"}}/>
+                </div>
+                <span style={{fontSize:9,color:d===today()?t.accent2:t.muted}}>{new Date(d).toLocaleDateString("en",{weekday:"narrow"})}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {todaySessions.length>0&&(
+        <div className="card">
+          <div style={{fontWeight:700,color:t.accent2,marginBottom:10}}>Today's Sessions</div>
+          {todaySessions.map((s,i)=>(
+            <div key={i} style={{display:"flex",justifyContent:"space-between",padding:"6px 0",borderBottom:`1px solid ${t.border}`,fontSize:13}}>
+              <span style={{color:t.muted}}>{s.note||"Study session"}</span>
+              <span style={{color:t.accent2,fontFamily:"monospace"}}>{formatTime(s.duration)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── EXAM ARENA ───────────────────────────────────────────────────────────────
+function ExamArena({data,update,t,setTab}){
+  const [active,setActive]=useState(false);
+  const [duration,setDuration]=useState(180);
+  const [remaining,setRemaining]=useState(0);
+  const [paper,setPaper]=useState("");
+  const ref=useRef(null);
+  useEffect(()=>{ if(active&&remaining>0){ref.current=setInterval(()=>setRemaining(r=>r-1),1000);} else if(remaining===0&&active){setActive(false);} return()=>clearInterval(ref.current); },[active,remaining]);
+  function start(){setRemaining(duration*60);setActive(true);}
+  function end(){clearInterval(ref.current);setActive(false);}
+  if(active)return(
+    <div style={{position:"fixed",inset:0,background:t.bg,zIndex:999,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:24}}>
+      <div style={{fontSize:14,color:t.muted}}>⚔️ EXAM MODE — {paper}</div>
+      <div style={{fontSize:68,fontFamily:"monospace",fontWeight:800,color:remaining<300?t.danger:t.accent2}}>{formatTime(remaining)}</div>
+      <div style={{background:t.border,borderRadius:8,height:8,width:"80%",maxWidth:300}}>
+        <div style={{background:remaining<300?t.danger:t.accent,height:8,borderRadius:8,width:`${(remaining/(duration*60))*100}%`,transition:"width 1s"}}/>
+      </div>
+      <div style={{color:t.muted,fontSize:13}}>Focus. No distractions. You've got this! 💪</div>
+      <button onClick={end} className="btn-danger" style={{marginTop:16}}>End Session Early</button>
+    </div>
+  );
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:16}}>
+      <div className="card" style={{textAlign:"center"}}>
+        <div style={{fontSize:36,marginBottom:8}}>⚔️</div>
+        <div style={{fontWeight:800,fontSize:20,color:t.accent2,marginBottom:4}}>Exam Arena</div>
+        <div style={{color:t.muted,fontSize:13,marginBottom:16}}>Full-screen focus mode. Once started, you're locked in.</div>
+        <div style={{display:"flex",flexDirection:"column",gap:10,maxWidth:300,margin:"0 auto"}}>
+          <input value={paper} onChange={e=>setPaper(e.target.value)} placeholder="Paper name / topic..."/>
+          <select value={duration} onChange={e=>setDuration(Number(e.target.value))}>
+            {[30,60,90,120,150,180,210,240].map(m=><option key={m} value={m}>{m} minutes</option>)}
+          </select>
+          <button className="btn-primary" style={{padding:"12px",fontSize:16,marginTop:8}} onClick={start}>🚀 Enter Arena</button>
+          <button className="btn-ghost" onClick={()=>setTab("dashboard")}>← Back</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── SYLLABUS TRACKER ─────────────────────────────────────────────────────────
+function SyllabusTracker({data,update,t}){
+  const [view,setView]=useState("subjects");
+  const [selSubject,setSelSubject]=useState(null);
+  const [selUnit,setSelUnit]=useState(null);
+  const [addingSubject,setAddingSubject]=useState(false);
+  const [addingUnit,setAddingUnit]=useState(false);
+  const [addingTask,setAddingTask]=useState(false);
+  const [form,setForm]=useState({});
+  const subjects=data.subjects||[];
+  const COLORS=["#7c3aed","#06b6d4","#10b981","#f59e0b","#ef4444","#ec4899","#8b5cf6","#14b8a6"];
+
+  function addSubject(){ if(!form.name)return; const color=form.color||COLORS[subjects.length%COLORS.length]; update(d=>({...d,subjects:[...(d.subjects||[]),{id:Date.now(),name:form.name,color,units:[]}]})); setForm({});setAddingSubject(false); }
+  function deleteSubject(id){ update(d=>({...d,subjects:d.subjects.filter(s=>s.id!==id)})); }
+  function addUnit(){ if(!form.name||!selSubject)return; update(d=>({...d,subjects:d.subjects.map(s=>s.id===selSubject.id?{...s,units:[...(s.units||[]),{id:Date.now(),name:form.name,tasks:[]}]}:s)})); setForm({});setAddingUnit(false); }
+  function deleteUnit(uid){ update(d=>({...d,subjects:d.subjects.map(s=>s.id===selSubject.id?{...s,units:s.units.filter(u=>u.id!==uid)}:s)})); }
+  function addTask(){ if(!form.name||!selSubject||!selUnit)return; update(d=>({...d,subjects:d.subjects.map(s=>s.id===selSubject.id?{...s,units:s.units.map(u=>u.id===selUnit.id?{...u,tasks:[...(u.tasks||[]),{id:Date.now(),name:form.name,done:false}]}:u)}:s)})); setForm({});setAddingTask(false); }
+  function toggleTask(tid){ update(d=>({...d,subjects:d.subjects.map(s=>s.id===selSubject.id?{...s,units:s.units.map(u=>u.id===selUnit.id?{...u,tasks:u.tasks.map(tk=>tk.id===tid?{...tk,done:!tk.done}:tk)}:u)}:s)})); }
+  function deleteTask(tid){ update(d=>({...d,subjects:d.subjects.map(s=>s.id===selSubject.id?{...s,units:s.units.map(u=>u.id===selUnit.id?{...u,tasks:u.tasks.filter(tk=>tk.id!==tid)}:u)}:s)})); }
+
+  const currentSub=subjects.find(s=>s.id===selSubject?.id);
+  const currentUnit=currentSub?.units?.find(u=>u.id===selUnit?.id);
+
+  if(view==="tasks"&&currentSub&&currentUnit)return(
+    <div style={{display:"flex",flexDirection:"column",gap:12}}>
+      <div style={{display:"flex",alignItems:"center",gap:10}}>
+        <button className="btn-ghost" style={{fontSize:12}} onClick={()=>{setView("units");setSelUnit(null);}}>← {currentSub.name}</button>
+        <span style={{fontWeight:700,color:t.accent2}}>{currentUnit.name}</span>
+      </div>
+      {currentUnit.tasks?.map(tk=>(
+        <div key={tk.id} className="card" style={{display:"flex",alignItems:"center",gap:12,padding:"10px 14px"}}>
+          <input type="checkbox" checked={tk.done} onChange={()=>toggleTask(tk.id)} style={{width:18,height:18,accentColor:t.accent,cursor:"pointer"}}/>
+          <span style={{flex:1,color:tk.done?t.muted:t.text,textDecoration:tk.done?"line-through":"none"}}>{tk.name}</span>
+          <button className="btn-danger" style={{padding:"4px 8px",fontSize:11}} onClick={()=>deleteTask(tk.id)}>🗑</button>
+        </div>
+      ))}
+      {addingTask?(<div className="card" style={{display:"flex",gap:8}}>
+        <input value={form.name||""} onChange={e=>setForm({name:e.target.value})} placeholder="Task name..." autoFocus/>
+        <button className="btn-primary" onClick={addTask}>Add</button>
+        <button className="btn-ghost" onClick={()=>{setAddingTask(false);setForm({});}}>✕</button>
+      </div>):<button className="btn-primary" onClick={()=>setAddingTask(true)}>+ Add Task</button>}
+    </div>
+  );
+
+  if(view==="units"&&currentSub)return(
+    <div style={{display:"flex",flexDirection:"column",gap:12}}>
+      <div style={{display:"flex",alignItems:"center",gap:10}}>
+        <button className="btn-ghost" style={{fontSize:12}} onClick={()=>{setView("subjects");setSelSubject(null);}}>← Subjects</button>
+        <span style={{fontWeight:700,color:currentSub.color}}>{currentSub.name}</span>
+      </div>
+      {currentSub.units?.map(u=>{
+        const done=u.tasks?.filter(tk=>tk.done).length||0,total=u.tasks?.length||0,pct=total?Math.round((done/total)*100):0;
+        return(
+          <div key={u.id} className="card" style={{cursor:"pointer"}} onClick={()=>{setSelUnit(u);setView("tasks");}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+              <span style={{fontWeight:600}}>{u.name}</span>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <span style={{fontSize:12,color:t.muted}}>{done}/{total}</span>
+                <button className="btn-danger" style={{padding:"3px 8px",fontSize:11}} onClick={e=>{e.stopPropagation();deleteUnit(u.id);}}>🗑</button>
+              </div>
+            </div>
+            <div style={{background:t.border,borderRadius:8,height:5,marginTop:8}}>
+              <div style={{background:currentSub.color,borderRadius:8,height:5,width:`${pct}%`}}/>
+            </div>
+          </div>
+        );
+      })}
+      {addingUnit?(<div className="card" style={{display:"flex",gap:8}}>
+        <input value={form.name||""} onChange={e=>setForm({name:e.target.value})} placeholder="Unit name..." autoFocus/>
+        <button className="btn-primary" onClick={addUnit}>Add</button>
+        <button className="btn-ghost" onClick={()=>{setAddingUnit(false);setForm({});}}>✕</button>
+      </div>):<button className="btn-primary" onClick={()=>setAddingUnit(true)}>+ Add Unit</button>}
+    </div>
+  );
+
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:12}}>
+      {subjects.map(sub=>{
+        const tasks=sub.units?.flatMap(u=>u.tasks||[])||[];
+        const done=tasks.filter(t=>t.done).length,pct=tasks.length?Math.round((done/tasks.length)*100):0;
+        return(
+          <div key={sub.id} className="card" style={{cursor:"pointer",border:`1px solid ${sub.color}55`}} onClick={()=>{setSelSubject(sub);setView("units");}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <div style={{width:10,height:10,borderRadius:"50%",background:sub.color}}/>
+                <span style={{fontWeight:700,color:sub.color}}>{sub.name}</span>
+              </div>
+              <div style={{display:"flex",gap:8,alignItems:"center"}}>
+                <span style={{fontSize:12,color:t.muted}}>{pct}% · {sub.units?.length||0} units</span>
+                <button className="btn-danger" style={{padding:"3px 8px",fontSize:11}} onClick={e=>{e.stopPropagation();deleteSubject(sub.id);}}>🗑</button>
+              </div>
+            </div>
+            <div style={{background:t.border,borderRadius:8,height:6,marginTop:10}}>
+              <div style={{background:sub.color,borderRadius:8,height:6,width:`${pct}%`,transition:"width .5s"}}/>
+            </div>
+          </div>
+        );
+      })}
+      {addingSubject?(<div className="card" style={{display:"flex",flexDirection:"column",gap:8}}>
+        <input value={form.name||""} onChange={e=>setForm(f=>({...f,name:e.target.value}))} placeholder="Subject name..." autoFocus/>
+        <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+          {COLORS.map(c=><div key={c} onClick={()=>setForm(f=>({...f,color:c}))} style={{width:22,height:22,borderRadius:"50%",background:c,cursor:"pointer",border:form.color===c?`3px solid ${t.text}`:"none"}}/>)}
+        </div>
+        <div style={{display:"flex",gap:8}}>
+          <button className="btn-primary" onClick={addSubject}>Add Subject</button>
+          <button className="btn-ghost" onClick={()=>{setAddingSubject(false);setForm({});}}>Cancel</button>
+        </div>
+      </div>):<button className="btn-primary" onClick={()=>setAddingSubject(true)}>+ Add Subject</button>}
+    </div>
+  );
+}
+
+// ─── SRS ──────────────────────────────────────────────────────────────────────
+const SRS_INTERVALS=[1,3,7,14,30];
+function SRS({data,update,t}){
+  const [form,setForm]=useState({topic:"",subject:""});
+  const [adding,setAdding]=useState(false);
+  const items=data.srsItems||[];
+  const dueToday=items.filter(i=>i.nextReview<=today());
+  const upcoming=items.filter(i=>i.nextReview>today()).sort((a,b)=>a.nextReview.localeCompare(b.nextReview));
+  function addItem(){ if(!form.topic)return; const item={id:Date.now(),topic:form.topic,subject:form.subject,step:0,nextReview:addDays(today(),SRS_INTERVALS[0]),history:[]}; update(d=>({...d,srsItems:[...(d.srsItems||[]),item]})); setForm({topic:"",subject:""});setAdding(false); }
+  function review(id,quality){ update(d=>({...d,srsItems:d.srsItems.map(i=>{ if(i.id!==id)return i; const step=quality==="easy"?Math.min(i.step+1,SRS_INTERVALS.length-1):Math.max(i.step-1,0); return{...i,step,nextReview:addDays(today(),SRS_INTERVALS[step]),history:[...(i.history||[]),{date:today(),quality}]}; })})); }
+  function deleteItem(id){ update(d=>({...d,srsItems:d.srsItems.filter(i=>i.id!==id)})); }
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:16}}>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+        <div className="card" style={{textAlign:"center"}}><div style={{fontSize:28,fontWeight:800,color:dueToday.length>0?t.warning:t.success}}>{dueToday.length}</div><div style={{fontSize:12,color:t.muted}}>Due Today</div></div>
+        <div className="card" style={{textAlign:"center"}}><div style={{fontSize:28,fontWeight:800,color:t.accent2}}>{items.length}</div><div style={{fontSize:12,color:t.muted}}>Total Items</div></div>
+      </div>
+      {dueToday.length>0&&(
+        <div>
+          <div style={{fontWeight:700,color:t.warning,marginBottom:10}}>🔔 Due for Review</div>
+          {dueToday.map(item=>(
+            <div key={item.id} className="card" style={{marginBottom:10,border:`1px solid ${t.warning}55`}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+                <div><div style={{fontWeight:600}}>{item.topic}</div>{item.subject&&<span style={{fontSize:12,color:t.muted}}>{item.subject}</span>}<div style={{fontSize:11,color:t.muted,marginTop:2}}>Step {item.step+1}/{SRS_INTERVALS.length}</div></div>
+                <button onClick={()=>deleteItem(item.id)} className="btn-ghost" style={{fontSize:12}}>🗑</button>
+              </div>
+              <div style={{display:"flex",gap:8,marginTop:10}}>
+                <button onClick={()=>review(item.id,"hard")} style={{flex:1,background:`${t.danger}22`,color:t.danger,border:`1px solid ${t.danger}55`,borderRadius:8,padding:"6px",fontSize:12,cursor:"pointer"}}>😰 Hard</button>
+                <button onClick={()=>review(item.id,"ok")} style={{flex:1,background:`${t.warning}22`,color:t.warning,border:`1px solid ${t.warning}55`,borderRadius:8,padding:"6px",fontSize:12,cursor:"pointer"}}>🤔 OK</button>
+                <button onClick={()=>review(item.id,"easy")} style={{flex:1,background:`${t.success}22`,color:t.success,border:`1px solid ${t.success}55`,borderRadius:8,padding:"6px",fontSize:12,cursor:"pointer"}}>😊 Easy</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {upcoming.length>0&&(
+        <div>
+          <div style={{fontWeight:700,color:t.accent2,marginBottom:10}}>📅 Upcoming</div>
+          {upcoming.slice(0,5).map(item=>(
+            <div key={item.id} className="card" style={{marginBottom:8,display:"flex",justifyContent:"space-between",alignItems:"center",padding:"10px 14px"}}>
+              <div><div style={{fontWeight:600,fontSize:14}}>{item.topic}</div>{item.subject&&<div style={{fontSize:11,color:t.muted}}>{item.subject}</div>}</div>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <span style={{fontSize:12,color:t.muted}}>{item.nextReview}</span>
+                <button onClick={()=>deleteItem(item.id)} className="btn-ghost" style={{fontSize:11,padding:"3px 6px"}}>🗑</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {adding?(<div className="card">
+        <div style={{fontWeight:700,marginBottom:10,color:t.accent2}}>Add SRS Item</div>
+        <div style={{display:"flex",flexDirection:"column",gap:8}}>
+          <input value={form.topic} onChange={e=>setForm(f=>({...f,topic:e.target.value}))} placeholder="Topic / concept..." autoFocus/>
+          <input value={form.subject} onChange={e=>setForm(f=>({...f,subject:e.target.value}))} placeholder="Subject (optional)..."/>
+          <div style={{display:"flex",gap:8}}>
+            <button className="btn-primary" onClick={addItem}>Add to SRS</button>
+            <button className="btn-ghost" onClick={()=>setAdding(false)}>Cancel</button>
+          </div>
+        </div>
+      </div>):<button className="btn-primary" onClick={()=>setAdding(true)}>+ Add Topic to SRS</button>}
+    </div>
+  );
+}
+
+// ─── PERFORMANCE STATS ────────────────────────────────────────────────────────
+const BLANK_FORM={name:"",subject:"",marks:"",total:"",year:"",color:"#7c3aed"};
+function PerformanceStats({data,update,t}){
+  const [mode,setMode]=useState("list");
+  const [form,setForm]=useState(BLANK_FORM);
+  const [editId,setEditId]=useState(null);
+  const papers=data.papers||[];
+  const COLORS=["#7c3aed","#06b6d4","#10b981","#f59e0b","#ef4444","#ec4899","#8b5cf6","#f97316"];
+
+  function openAdd(){setForm(BLANK_FORM);setEditId(null);setMode("add");}
+  function openEdit(p){setForm({name:p.name,subject:p.subject||"",marks:String(p.marks),total:String(p.total),year:p.year||"",color:p.color||"#7c3aed"});setEditId(p.id);setMode("edit");}
+  function cancel(){setMode("list");setForm(BLANK_FORM);setEditId(null);}
+  function savePaper(){
+    if(!form.name||!form.marks)return;
+    const patch={...form,marks:Number(form.marks),total:Number(form.total)||100};
+    if(mode==="add"){update(d=>({...d,papers:[...(d.papers||[]),{...patch,id:Date.now(),date:today()}]}));}
+    else{update(d=>({...d,papers:d.papers.map(p=>p.id===editId?{...p,...patch}:p)}));}
+    cancel();
+  }
+  function deletePaper(id){update(d=>({...d,papers:d.papers.filter(p=>p.id!==id)}));}
+  const subjects=[...new Set(papers.map(p=>p.subject).filter(Boolean))];
+
+  if(mode==="add"||mode==="edit")return(
+    <div style={{display:"flex",flexDirection:"column",gap:16}}>
+      <div style={{display:"flex",alignItems:"center",gap:10}}>
+        <button className="btn-ghost" style={{fontSize:12}} onClick={cancel}>← Back</button>
+        <span style={{fontWeight:700,color:t.accent2}}>{mode==="add"?"Add Paper Record":"Edit Paper Record"}</span>
+      </div>
+      <div className="card" style={{border:`1px solid ${form.color}55`}}>
+        <div style={{display:"flex",flexDirection:"column",gap:10}}>
+          <div><label style={{fontSize:12,color:t.muted,display:"block",marginBottom:4}}>Paper Name *</label><input value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))} placeholder="e.g. Physics Paper 1 (2023)" autoFocus/></div>
+          <div style={{display:"flex",gap:8}}>
+            <div style={{flex:1}}><label style={{fontSize:12,color:t.muted,display:"block",marginBottom:4}}>Subject Tag</label><input value={form.subject} onChange={e=>setForm(f=>({...f,subject:e.target.value}))} placeholder="e.g. Physics"/></div>
+            <div style={{width:80}}><label style={{fontSize:12,color:t.muted,display:"block",marginBottom:4}}>Year</label><input value={form.year} onChange={e=>setForm(f=>({...f,year:e.target.value}))} placeholder="2024"/></div>
+          </div>
+          <div style={{display:"flex",gap:8}}>
+            <div style={{flex:1}}><label style={{fontSize:12,color:t.muted,display:"block",marginBottom:4}}>Marks Scored *</label><input type="number" value={form.marks} onChange={e=>setForm(f=>({...f,marks:e.target.value}))} placeholder="e.g. 78"/></div>
+            <div style={{flex:1}}><label style={{fontSize:12,color:t.muted,display:"block",marginBottom:4}}>Total Marks</label><input type="number" value={form.total} onChange={e=>setForm(f=>({...f,total:e.target.value}))} placeholder="e.g. 100"/></div>
+          </div>
+          {form.marks&&form.total&&(<div style={{background:`${form.color}22`,border:`1px solid ${form.color}55`,borderRadius:10,padding:"10px 14px",display:"flex",alignItems:"center",gap:10}}>
+            <div style={{fontSize:24,fontWeight:800,color:form.color}}>{((Number(form.marks)/(Number(form.total)||100))*100).toFixed(1)}%</div>
+            <div style={{fontSize:12,color:t.muted}}>{Number(form.marks)}/{Number(form.total)||100} marks</div>
+          </div>)}
+          <div><label style={{fontSize:12,color:t.muted,display:"block",marginBottom:6}}>Color Label</label>
+            <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+              {COLORS.map(c=><div key={c} onClick={()=>setForm(f=>({...f,color:c}))} style={{width:26,height:26,borderRadius:"50%",background:c,cursor:"pointer",border:form.color===c?`3px solid ${t.text}`:"2px solid transparent",transition:"border .15s"}}/>)}
+            </div>
+          </div>
+          <div style={{display:"flex",gap:8,marginTop:4}}>
+            <button className="btn-primary" onClick={savePaper} style={{flex:1}}>{mode==="add"?"Add Paper":"Save Changes"}</button>
+            <button className="btn-ghost" onClick={cancel}>Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:16}}>
+      {papers.length>0&&(<div className="card"><div style={{fontWeight:700,color:t.accent2,marginBottom:12}}>📈 Mark Trends</div><MiniLineChart papers={papers} t={t}/></div>)}
+      {papers.length>0&&(<div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
+        <div className="card" style={{textAlign:"center"}}><div style={{fontSize:22,fontWeight:800,color:t.accent2}}>{papers.length}</div><div style={{fontSize:11,color:t.muted}}>Papers</div></div>
+        <div className="card" style={{textAlign:"center"}}><div style={{fontSize:22,fontWeight:800,color:t.success}}>{(papers.reduce((a,p)=>a+(p.marks/p.total)*100,0)/papers.length).toFixed(1)}%</div><div style={{fontSize:11,color:t.muted}}>Avg Score</div></div>
+        <div className="card" style={{textAlign:"center"}}><div style={{fontSize:22,fontWeight:800,color:t.warning}}>{Math.max(...papers.map(p=>(p.marks/p.total)*100)).toFixed(1)}%</div><div style={{fontSize:11,color:t.muted}}>Best Score</div></div>
+      </div>)}
+      {subjects.map(sub=>{
+        const subPapers=papers.filter(p=>p.subject===sub);
+        const avg=subPapers.reduce((a,p)=>a+(p.marks/p.total)*100,0)/subPapers.length;
+        const color=subPapers[0]?.color||t.accent;
+        return(<div key={sub} className="card" style={{border:`1px solid ${color}44`}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
+            <div style={{display:"flex",alignItems:"center",gap:8}}><div style={{width:10,height:10,borderRadius:"50%",background:color}}/><span style={{fontWeight:700,color}}>{sub}</span></div>
+            <span style={{color:t.muted,fontSize:12}}>Avg: {avg.toFixed(1)}%</span>
+          </div>
+          {subPapers.map(p=>{
+            const pct=((p.marks/p.total)*100).toFixed(1);
+            return(<div key={p.id} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 0",borderTop:`1px solid ${t.border}`}}>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{fontSize:13,fontWeight:600}}>{p.name} {p.year&&<span style={{color:t.muted,fontWeight:400}}>({p.year})</span>}</div>
+                <div style={{marginTop:4,background:t.border,borderRadius:4,height:4}}><div style={{background:color,borderRadius:4,height:4,width:`${Math.min(pct,100)}%`}}/></div>
+              </div>
+              <span style={{color,fontWeight:700,fontSize:13,minWidth:48,textAlign:"right"}}>{pct}%</span>
+              <button onClick={()=>openEdit(p)} style={{background:`${t.accent}22`,border:`1px solid ${t.accent}55`,color:t.accent,borderRadius:6,padding:"4px 8px",fontSize:12,cursor:"pointer"}}>✏️</button>
+              <button onClick={()=>deletePaper(p.id)} className="btn-danger" style={{padding:"4px 8px",fontSize:12}}>🗑</button>
+            </div>);
+          })}
+        </div>);
+      })}
+      {papers.filter(p=>!p.subject).map(p=>{
+        const pct=((p.marks/p.total)*100).toFixed(1),color=p.color||t.accent;
+        return(<div key={p.id} className="card" style={{border:`1px solid ${color}44`}}>
+          <div style={{display:"flex",alignItems:"center",gap:8}}>
+            <div style={{flex:1,minWidth:0}}>
+              <div style={{fontWeight:600,fontSize:14}}>{p.name} {p.year&&<span style={{color:t.muted,fontWeight:400,fontSize:12}}>({p.year})</span>}</div>
+              <div style={{marginTop:5,background:t.border,borderRadius:4,height:4}}><div style={{background:color,borderRadius:4,height:4,width:`${Math.min(pct,100)}%`}}/></div>
+            </div>
+            <span style={{color,fontWeight:700,fontSize:14,minWidth:48,textAlign:"right"}}>{pct}%</span>
+            <button onClick={()=>openEdit(p)} style={{background:`${t.accent}22`,border:`1px solid ${t.accent}55`,color:t.accent,borderRadius:6,padding:"4px 8px",fontSize:12,cursor:"pointer"}}>✏️</button>
+            <button onClick={()=>deletePaper(p.id)} className="btn-danger" style={{padding:"4px 8px",fontSize:12}}>🗑</button>
+          </div>
+        </div>);
+      })}
+      {papers.length===0&&(<div style={{textAlign:"center",padding:"40px 20px",color:t.muted}}><div style={{fontSize:48,marginBottom:12}}>📊</div><div style={{fontWeight:700,color:t.accent2,marginBottom:4}}>No papers recorded yet</div><div style={{fontSize:13}}>Add your first paper result to start tracking progress.</div></div>)}
+      <button className="btn-primary" onClick={openAdd} style={{padding:"12px",fontSize:15}}>+ Add Paper Record</button>
+    </div>
+  );
+}
+
+function MiniLineChart({papers,t}){
+  const sorted=[...papers].sort((a,b)=>a.date?.localeCompare(b.date));
+  const subjects=[...new Set(sorted.map(p=>p.subject||"General"))];
+  const W=340,H=120,pad=20;
+  const points=subjects.map(sub=>{ const sp=sorted.filter(p=>(p.subject||"General")===sub); return{sub,color:sp[0]?.color||t.accent,pts:sp.map((p,i)=>({x:pad+(i/Math.max(sp.length-1,1))*(W-pad*2),y:H-pad-((p.marks/p.total)*(H-pad*2))}))}; });
+  return(
+    <svg viewBox={`0 0 ${W} ${H}`} style={{width:"100%",overflow:"visible"}}>
+      <line x1={pad} y1={pad} x2={pad} y2={H-pad} stroke={t.border} strokeWidth={1}/>
+      <line x1={pad} y1={H-pad} x2={W-pad} y2={H-pad} stroke={t.border} strokeWidth={1}/>
+      {[0,25,50,75,100].map(v=>{ const y=H-pad-(v/100)*(H-pad*2); return<text key={v} x={pad-4} y={y+4} fontSize={8} fill={t.muted} textAnchor="end">{v}%</text>; })}
+      {points.map(({sub,color,pts})=>{ if(pts.length<1)return null; const d=pts.map((p,i)=>`${i===0?"M":"L"} ${p.x} ${p.y}`).join(" "); return(<g key={sub}>{pts.length>1&&<path d={d} fill="none" stroke={color} strokeWidth={2}/>}{pts.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={3} fill={color}/>)}</g>); })}
+    </svg>
+  );
+}
+
+// ─── TASKS ────────────────────────────────────────────────────────────────────
+function TaskPage({data,update,t}){
+  const [adding,setAdding]=useState(false);
+  const [form,setForm]=useState({title:"",date:today(),priority:"medium",note:""});
+  const [selectedDate,setSelectedDate]=useState(today());
+  const [calView,setCalView]=useState(false);
+  const [calMonth,setCalMonth]=useState(new Date().getMonth());
+  const [calYear,setCalYear]=useState(new Date().getFullYear());
+  const tasks=data.tasks||[];
+  function addTask(){ if(!form.title)return; update(d=>({...d,tasks:[...(d.tasks||[]),{id:Date.now(),...form,completed:false,createdAt:today()}]})); setForm({title:"",date:today(),priority:"medium",note:""});setAdding(false); }
+  function toggleTask(id){ update(d=>({...d,tasks:d.tasks.map(t=>t.id===id?{...t,completed:!t.completed}:t)})); }
+  function deleteTask(id){ update(d=>({...d,tasks:d.tasks.filter(t=>t.id!==id)})); }
+  const priorityColor={high:t.danger,medium:t.warning,low:t.success};
+  const filtered=tasks.filter(tk=>!selectedDate||tk.date===selectedDate);
+  const firstDay=new Date(calYear,calMonth,1).getDay();
+  const daysInMonth=new Date(calYear,calMonth+1,0).getDate();
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:14}}>
+      <div style={{display:"flex",gap:8,alignItems:"center"}}>
+        <button onClick={()=>setCalView(!calView)} className="btn-ghost" style={{fontSize:13}}>{calView?"📋 List":"📅 Calendar"}</button>
+        <button className="btn-ghost" onClick={()=>setSelectedDate(null)} style={{fontSize:12,color:!selectedDate?t.accent:t.muted}}>All</button>
+        <button className="btn-primary" style={{marginLeft:"auto"}} onClick={()=>setAdding(true)}>+ New Task</button>
+      </div>
+      {calView&&(
+        <div className="card">
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
+            <button className="btn-ghost" style={{padding:"4px 8px"}} onClick={()=>{if(calMonth===0){setCalMonth(11);setCalYear(y=>y-1);}else setCalMonth(m=>m-1);}}>‹</button>
+            <span style={{fontWeight:700,color:t.accent2}}>{new Date(calYear,calMonth).toLocaleDateString("en",{month:"long",year:"numeric"})}</span>
+            <button className="btn-ghost" style={{padding:"4px 8px"}} onClick={()=>{if(calMonth===11){setCalMonth(0);setCalYear(y=>y+1);}else setCalMonth(m=>m+1);}}>›</button>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:2,fontSize:11,marginBottom:4}}>
+            {["Su","Mo","Tu","We","Th","Fr","Sa"].map(d=><div key={d} style={{textAlign:"center",color:t.muted,fontWeight:600}}>{d}</div>)}
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:2}}>
+            {Array.from({length:firstDay}).map((_,i)=><div key={`e${i}`}/>)}
+            {Array.from({length:daysInMonth},(_,i)=>i+1).map(day=>{
+              const dateStr=`${calYear}-${String(calMonth+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
+              const hasTasks=tasks.some(t=>t.date===dateStr),isSelected=dateStr===selectedDate,isToday=dateStr===today();
+              return(<div key={day} onClick={()=>setSelectedDate(dateStr===selectedDate?null:dateStr)} style={{textAlign:"center",padding:"4px 2px",borderRadius:6,cursor:"pointer",background:isSelected?t.accent:isToday?`${t.accent}33`:"transparent",color:isSelected?"#fff":isToday?t.accent2:t.text,fontSize:12,position:"relative"}}>
+                {day}{hasTasks&&<div style={{width:4,height:4,borderRadius:"50%",background:isSelected?"#fff":t.accent,margin:"1px auto 0"}}/>}
+              </div>);
+            })}
+          </div>
+        </div>
+      )}
+      {adding&&(
+        <div className="card">
+          <div style={{fontWeight:700,color:t.accent2,marginBottom:10}}>New Task</div>
+          <div style={{display:"flex",flexDirection:"column",gap:8}}>
+            <input value={form.title} onChange={e=>setForm(f=>({...f,title:e.target.value}))} placeholder="Task title..." autoFocus/>
+            <div style={{display:"flex",gap:8}}>
+              <input type="date" value={form.date} onChange={e=>setForm(f=>({...f,date:e.target.value}))} style={{flex:1}}/>
+              <select value={form.priority} onChange={e=>setForm(f=>({...f,priority:e.target.value}))} style={{flex:1}}>
+                <option value="high">🔴 High</option><option value="medium">🟡 Medium</option><option value="low">🟢 Low</option>
+              </select>
+            </div>
+            <input value={form.note} onChange={e=>setForm(f=>({...f,note:e.target.value}))} placeholder="Note (optional)..."/>
+            <div style={{display:"flex",gap:8}}><button className="btn-primary" onClick={addTask}>Add Task</button><button className="btn-ghost" onClick={()=>setAdding(false)}>Cancel</button></div>
+          </div>
+        </div>
+      )}
+      {selectedDate&&<div style={{fontSize:13,color:t.muted}}>Tasks for: <span style={{color:t.accent2,fontWeight:600}}>{new Date(selectedDate+"T12:00").toLocaleDateString("en",{weekday:"long",month:"long",day:"numeric"})}</span></div>}
+      {filtered.length===0&&!adding&&<div style={{textAlign:"center",color:t.muted,padding:24,fontSize:14}}>No tasks {selectedDate?"for this date":"yet"}. Add one! ✨</div>}
+      {filtered.map(tk=>(
+        <div key={tk.id} className="card" style={{display:"flex",alignItems:"flex-start",gap:10,padding:"10px 14px",border:`1px solid ${tk.completed?t.border:priorityColor[tk.priority]+"44"}`,opacity:tk.completed?0.6:1}}>
+          <input type="checkbox" checked={tk.completed} onChange={()=>toggleTask(tk.id)} style={{width:18,height:18,accentColor:t.accent,cursor:"pointer",marginTop:2,flexShrink:0}}/>
+          <div style={{flex:1}}>
+            <div style={{fontWeight:600,textDecoration:tk.completed?"line-through":"none",color:tk.completed?t.muted:t.text}}>{tk.title}</div>
+            <div style={{display:"flex",gap:8,marginTop:3,fontSize:11,color:t.muted}}>
+              <span>📅 {tk.date}</span><span style={{color:priorityColor[tk.priority]}}>● {tk.priority}</span>{tk.note&&<span>{tk.note}</span>}
+            </div>
+          </div>
+          <button onClick={()=>deleteTask(tk.id)} className="btn-ghost" style={{padding:"3px 7px",fontSize:12}}>🗑</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─── HABIT TRACKER ────────────────────────────────────────────────────────────
+function HabitTracker({data,update,t}){
+  const [adding,setAdding]=useState(false);
+  const [form,setForm]=useState({name:"",icon:"⭐",color:"#7c3aed"});
+  const habits=data.habits||[];
+  const ICONS=["⭐","📖","💪","🏃","💧","🧘","✍️","🎯","🍎","😴","🎵","🧠","💊","🚴","🤸","☀️","🌙","🥗","🎨","📝"];
+  const COLORS=["#7c3aed","#06b6d4","#10b981","#f59e0b","#ef4444","#ec4899","#8b5cf6","#f97316","#14b8a6","#84cc16"];
+  const last7=Array.from({length:7},(_,i)=>{ const d=new Date(); d.setDate(d.getDate()-6+i); return d.toISOString().split("T")[0]; });
+  function addHabit(){ if(!form.name)return; update(d=>({...d,habits:[...(d.habits||[]),{id:Date.now(),...form,logs:[]}]})); setForm({name:"",icon:"⭐",color:"#7c3aed"});setAdding(false); }
+  function deleteHabit(id){ update(d=>({...d,habits:d.habits.filter(h=>h.id!==id)})); }
+  function toggleDay(id,date){ update(d=>({...d,habits:d.habits.map(h=>{ if(h.id!==id)return h; const logs=h.logs||[]; return{...h,logs:logs.includes(date)?logs.filter(l=>l!==date):[...logs,date]}; })})); }
+  function getStreak(habit){ const logs=new Set(habit.logs||[]); let streak=0; const d=new Date(); if(!logs.has(today()))d.setDate(d.getDate()-1); while(true){const ds=d.toISOString().split("T")[0];if(!logs.has(ds))break;streak++;d.setDate(d.getDate()-1);} return streak; }
+  function getWeekRate(habit){ const checked=last7.filter(d=>(habit.logs||[]).includes(d)).length; return Math.round((checked/7)*100); }
+  const todayDone=habits.filter(h=>(h.logs||[]).includes(today())).length;
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:16}}>
+      {habits.length>0&&(<div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
+        <div className="card" style={{textAlign:"center"}}><div style={{fontSize:26,fontWeight:800,color:t.accent2}}>{todayDone}</div><div style={{fontSize:11,color:t.muted}}>Done Today</div></div>
+        <div className="card" style={{textAlign:"center"}}><div style={{fontSize:26,fontWeight:800,color:t.warning}}>{habits.length}</div><div style={{fontSize:11,color:t.muted}}>Total Habits</div></div>
+        <div className="card" style={{textAlign:"center"}}><div style={{fontSize:26,fontWeight:800,color:t.success}}>{habits.length>0?Math.round((todayDone/habits.length)*100):0}%</div><div style={{fontSize:11,color:t.muted}}>Today's Rate</div></div>
+      </div>)}
+      {todayDone===habits.length&&habits.length>0&&(<div style={{background:`${t.success}22`,border:`1px solid ${t.success}`,borderRadius:14,padding:"12px 16px",display:"flex",alignItems:"center",gap:10}}>
+        <span style={{fontSize:24}}>🏆</span><div><div style={{fontWeight:700,color:t.success}}>Perfect Day! All habits done!</div><div style={{fontSize:12,color:t.muted}}>Incredible consistency. Keep the streak alive!</div></div>
+      </div>)}
+      {habits.length>0&&(<div style={{display:"flex",justifyContent:"flex-end",paddingRight:50,gap:3}}>
+        {last7.map(d=><div key={d} style={{width:28,textAlign:"center",fontSize:9,color:d===today()?t.accent2:t.muted,fontWeight:d===today()?700:400}}>{new Date(d+"T12:00").toLocaleDateString("en",{weekday:"narrow"})}</div>)}
+      </div>)}
+      {habits.map(habit=>{
+        const streak=getStreak(habit),rate=getWeekRate(habit),doneToday=(habit.logs||[]).includes(today());
+        return(<div key={habit.id} className="card" style={{border:`1px solid ${doneToday?habit.color+"88":t.border}`,background:doneToday?habit.color+"0d":t.card,transition:"all .3s"}}>
+          <div style={{display:"flex",alignItems:"center",gap:10}}>
+            <div style={{width:40,height:40,borderRadius:10,background:habit.color+"33",display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,flexShrink:0}}>{habit.icon}</div>
+            <div style={{flex:1,minWidth:0}}>
+              <div style={{fontWeight:700,fontSize:14,color:habit.color}}>{habit.name}</div>
+              <div style={{display:"flex",gap:8,marginTop:2,fontSize:11,color:t.muted}}>
+                {streak>0&&<span>🔥 {streak}d streak</span>}<span>📊 {rate}% this week</span>
+              </div>
+            </div>
+            <div style={{display:"flex",gap:3,flexShrink:0}}>
+              {last7.map(d=>{ const done=(habit.logs||[]).includes(d),isToday=d===today(); return(<div key={d} onClick={()=>toggleDay(habit.id,d)} style={{width:28,height:28,borderRadius:6,background:done?habit.color:t.surface,border:`1.5px solid ${isToday?habit.color:done?habit.color:t.border}`,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,color:"#fff",transition:"all .15s",userSelect:"none"}}>{done?"✓":""}</div>); })}
+            </div>
+            <button onClick={()=>deleteHabit(habit.id)} className="btn-ghost" style={{padding:"4px 8px",fontSize:13,flexShrink:0,marginLeft:2}}>🗑</button>
+          </div>
+          <div style={{marginTop:10,background:t.border,borderRadius:6,height:4}}><div style={{background:habit.color,borderRadius:6,height:4,width:`${rate}%`,transition:"width .5s"}}/></div>
+        </div>);
+      })}
+      {habits.length===0&&!adding&&(<div style={{textAlign:"center",padding:"48px 20px",color:t.muted}}><div style={{fontSize:56,marginBottom:12}}>🔥</div><div style={{fontWeight:700,color:t.accent2,fontSize:16,marginBottom:6}}>No habits yet</div><div style={{fontSize:13}}>Add your first habit and start building streaks!</div></div>)}
+      {adding?(<div className="card" style={{border:`1px solid ${form.color}55`}}>
+        <div style={{fontWeight:700,color:t.accent2,marginBottom:12}}>New Habit</div>
+        <div style={{display:"flex",flexDirection:"column",gap:10}}>
+          <input value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))} placeholder="Habit name..." autoFocus/>
+          <div><div style={{fontSize:12,color:t.muted,marginBottom:6}}>Icon</div><div style={{display:"flex",gap:5,flexWrap:"wrap"}}>{ICONS.map(ic=><button key={ic} onClick={()=>setForm(f=>({...f,icon:ic}))} style={{width:36,height:36,borderRadius:8,background:form.icon===ic?form.color+"44":t.surface,border:`1px solid ${form.icon===ic?form.color:t.border}`,fontSize:18,cursor:"pointer"}}>{ic}</button>)}</div></div>
+          <div><div style={{fontSize:12,color:t.muted,marginBottom:6}}>Color</div><div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{COLORS.map(c=><div key={c} onClick={()=>setForm(f=>({...f,color:c}))} style={{width:28,height:28,borderRadius:"50%",background:c,cursor:"pointer",border:form.color===c?`3px solid ${t.text}`:"2px solid transparent"}}/>)}</div></div>
+          <div style={{display:"flex",gap:8}}><button className="btn-primary" onClick={addHabit} style={{flex:1}}>Add Habit</button><button className="btn-ghost" onClick={()=>{setAdding(false);setForm({name:"",icon:"⭐",color:"#7c3aed"});}}>Cancel</button></div>
+        </div>
+      </div>):<button className="btn-primary" onClick={()=>setAdding(true)} style={{padding:"12px",fontSize:15}}>+ Add New Habit</button>}
+    </div>
+  );
+}
+
+// ─── TOOLS ────────────────────────────────────────────────────────────────────
+function Tools({data,update,t,theme,setTheme}){
+  const [toolTab,setToolTab]=useState("flashcards");
+  const tabs=[{id:"flashcards",label:"🃏 Cards"},{id:"sleep",label:"😴 Sleep"},{id:"countdown",label:"⏳ Countdown"},{id:"backup",label:"💾 Backup"},{id:"settings",label:"⚙️ Settings"}];
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:14}}>
+      <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+        {tabs.map(tb=><button key={tb.id} onClick={()=>setToolTab(tb.id)} style={{background:toolTab===tb.id?t.accent:t.surface,color:toolTab===tb.id?"#fff":t.muted,border:`1px solid ${toolTab===tb.id?t.accent:t.border}`,borderRadius:20,padding:"6px 14px",fontSize:12,cursor:"pointer"}}>{tb.label}</button>)}
+      </div>
+      {toolTab==="flashcards"&&<Flashcards data={data} update={update} t={t}/>}
+      {toolTab==="sleep"&&<SleepTracker data={data} update={update} t={t}/>}
+      {toolTab==="countdown"&&<Countdowns data={data} update={update} t={t}/>}
+      {toolTab==="backup"&&<Backup data={data} update={update} t={t}/>}
+      {toolTab==="settings"&&<Settings data={data} update={update} t={t} theme={theme} setTheme={setTheme}/>}
+    </div>
+  );
+}
+
+function Flashcards({data,update,t}){
+  const [flipped,setFlipped]=useState({});
+  const [adding,setAdding]=useState(false);
+  const [form,setForm]=useState({q:"",a:"",subject:""});
+  const [search,setSearch]=useState("");
+  const [imgQ,setImgQ]=useState(null);
+  const cards=data.flashcards||[];
+  const filtered=cards.filter(c=>!search||c.q.toLowerCase().includes(search.toLowerCase())||c.a.toLowerCase().includes(search.toLowerCase()));
+  function addCard(){ if(!form.q||!form.a)return; update(d=>({...d,flashcards:[...(d.flashcards||[]),{id:Date.now(),...form,imgQ}]})); setForm({q:"",a:"",subject:""});setImgQ(null);setAdding(false); }
+  function deleteCard(id){ update(d=>({...d,flashcards:d.flashcards.filter(c=>c.id!==id)})); }
+  function handleImg(e){ const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>setImgQ(ev.target.result);r.readAsDataURL(f); }
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:12}}>
+      <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Search flashcards..."/>
+      {filtered.map(c=>(
+        <div key={c.id} onClick={()=>setFlipped(f=>({...f,[c.id]:!f[c.id]}))} className="card" style={{cursor:"pointer",minHeight:80,position:"relative",background:flipped[c.id]?`${t.accent}22`:t.card,border:`1px solid ${flipped[c.id]?t.accent:t.border}`}}>
+          <div style={{fontSize:10,color:t.muted,marginBottom:4}}>{flipped[c.id]?"ANSWER":"QUESTION"} {c.subject&&`• ${c.subject}`}</div>
+          <div style={{fontWeight:600,fontSize:15,color:flipped[c.id]?t.accent2:t.text}}>{flipped[c.id]?c.a:c.q}</div>
+          {!flipped[c.id]&&c.imgQ&&<img src={c.imgQ} alt="" style={{maxHeight:80,marginTop:8,borderRadius:6}}/>}
+          <button onClick={e=>{e.stopPropagation();deleteCard(c.id);}} className="btn-ghost" style={{position:"absolute",top:8,right:8,padding:"2px 6px",fontSize:11}}>🗑</button>
+          <div style={{position:"absolute",bottom:8,right:8,fontSize:10,color:t.muted}}>tap to flip</div>
+        </div>
+      ))}
+      {adding?(<div className="card">
+        <div style={{fontWeight:700,color:t.accent2,marginBottom:10}}>New Flashcard</div>
+        <div style={{display:"flex",flexDirection:"column",gap:8}}>
+          <textarea value={form.q} onChange={e=>setForm(f=>({...f,q:e.target.value}))} placeholder="Question..." rows={2} autoFocus/>
+          <label style={{fontSize:12,color:t.muted,cursor:"pointer"}}>📎 Attach image<input type="file" accept="image/*" onChange={handleImg} style={{display:"none"}}/></label>
+          {imgQ&&<img src={imgQ} alt="" style={{maxHeight:60,borderRadius:6}}/>}
+          <textarea value={form.a} onChange={e=>setForm(f=>({...f,a:e.target.value}))} placeholder="Answer..." rows={2}/>
+          <input value={form.subject} onChange={e=>setForm(f=>({...f,subject:e.target.value}))} placeholder="Subject (optional)..."/>
+          <div style={{display:"flex",gap:8}}><button className="btn-primary" onClick={addCard}>Add Card</button><button className="btn-ghost" onClick={()=>setAdding(false)}>Cancel</button></div>
+        </div>
+      </div>):<button className="btn-primary" onClick={()=>setAdding(true)}>+ New Flashcard</button>}
+    </div>
+  );
+}
+
+function SleepTracker({data,update,t}){
+  const [form,setForm]=useState({sleep:"23:00",wake:"07:00"});
+  const logs=data.sleepLogs||[];
+  function logSleep(){ const[sh,sm]=form.sleep.split(":").map(Number),[wh,wm]=form.wake.split(":").map(Number); let hours=(wh+wm/60)-(sh+sm/60); if(hours<0)hours+=24; const quality=hours<4?"red":hours<=6?"yellow":"green"; update(d=>({...d,sleepLogs:[...(d.sleepLogs||[]),{id:Date.now(),date:today(),sleep:form.sleep,wake:form.wake,hours:+hours.toFixed(2),quality}]})); }
+  const recent=logs.slice(-7);
+  const qualityCount={red:logs.filter(l=>l.quality==="red").length,yellow:logs.filter(l=>l.quality==="yellow").length,green:logs.filter(l=>l.quality==="green").length};
+  const total=logs.length||1;
+  const avgSleep=logs.length?(logs.reduce((a,l)=>a+l.hours,0)/logs.length).toFixed(1):0;
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:14}}>
+      <div className="card">
+        <div style={{fontWeight:700,color:t.accent2,marginBottom:12}}>Log Sleep</div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+          <div><label style={{fontSize:12,color:t.muted,display:"block",marginBottom:4}}>Sleep Time</label><input type="time" value={form.sleep} onChange={e=>setForm(f=>({...f,sleep:e.target.value}))}/></div>
+          <div><label style={{fontSize:12,color:t.muted,display:"block",marginBottom:4}}>Wake Time</label><input type="time" value={form.wake} onChange={e=>setForm(f=>({...f,wake:e.target.value}))}/></div>
+        </div>
+        <button className="btn-primary" style={{marginTop:10,width:"100%"}} onClick={logSleep}>Log Sleep</button>
+      </div>
+      {logs.length>0&&(<>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
+          <div className="card" style={{textAlign:"center"}}><div style={{fontSize:22,fontWeight:800,color:t.success}}>{qualityCount.green}</div><div style={{fontSize:11,color:"#6ee7b7"}}>😊 Healthy</div></div>
+          <div className="card" style={{textAlign:"center"}}><div style={{fontSize:22,fontWeight:800,color:t.warning}}>{qualityCount.yellow}</div><div style={{fontSize:11,color:"#fbbf24"}}>😐 Average</div></div>
+          <div className="card" style={{textAlign:"center"}}><div style={{fontSize:22,fontWeight:800,color:t.danger}}>{qualityCount.red}</div><div style={{fontSize:11,color:"#f87171"}}>😩 Insuff.</div></div>
+        </div>
+        <div className="card"><div style={{fontWeight:700,color:t.accent2,marginBottom:4}}>Avg Sleep: {avgSleep}h</div><DonutChart counts={qualityCount} total={total} t={t}/></div>
+        <div className="card">
+          <div style={{fontWeight:700,color:t.accent2,marginBottom:10}}>Recent Logs</div>
+          {[...recent].reverse().map(l=>(
+            <div key={l.id} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:`1px solid ${t.border}`,fontSize:13}}>
+              <span style={{color:t.muted}}>{l.date}</span><span>{l.sleep} → {l.wake}</span>
+              <span style={{color:l.quality==="green"?t.success:l.quality==="yellow"?t.warning:t.danger,fontWeight:600}}>{l.hours}h</span>
+            </div>
+          ))}
+        </div>
+      </>)}
+    </div>
+  );
+}
+
+function DonutChart({counts,total,t}){
+  const data2=[{value:counts.green,color:t.success},{value:counts.yellow,color:t.warning},{value:counts.red,color:t.danger}];
+  const R=50,cx=70,cy=70,stroke=18,circ=2*Math.PI*R; let offset=0;
+  return(
+    <svg viewBox="0 0 140 140" style={{width:140,display:"block",margin:"0 auto"}}>
+      {data2.map((d,i)=>{ const pct=total>0?d.value/total:0,dash=pct*circ; const el=<circle key={i} cx={cx} cy={cy} r={R} fill="none" stroke={d.color} strokeWidth={stroke} strokeDasharray={`${dash} ${circ-dash}`} strokeDashoffset={-offset} transform={`rotate(-90 ${cx} ${cy})`} strokeLinecap="butt"/>; offset+=dash; return el; })}
+      <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle" fontSize={11} fill={t.accent2} fontWeight="700">{(total>0?(counts.green/total*100).toFixed(0):0)}%</text>
+      <text x={cx} y={cy+12} textAnchor="middle" fontSize={8} fill={t.muted}>healthy</text>
+    </svg>
+  );
+}
+
+function Countdowns({data,update,t}){
+  const [form,setForm]=useState({label:"",date:""});
+  const countdowns=data.countdowns||[];
+  function add(){ if(!form.label||!form.date)return; update(d=>({...d,countdowns:[...(d.countdowns||[]),{id:Date.now(),...form}]})); setForm({label:"",date:""}); }
+  function remove(id){ update(d=>({...d,countdowns:d.countdowns.filter(c=>c.id!==id)})); }
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:12}}>
+      {countdowns.map(c=>{ const ms=new Date(c.date)-new Date(),days=Math.max(0,Math.floor(ms/86400000)),hrs=Math.max(0,Math.floor((ms%86400000)/3600000)),mins=Math.max(0,Math.floor((ms%3600000)/60000));
+        return(<div key={c.id} className="card" style={{border:`1px solid ${t.accent}55`,textAlign:"center"}}>
+          <div style={{fontSize:12,color:t.muted,marginBottom:6}}>{c.label}</div>
+          <div style={{display:"flex",justifyContent:"center",gap:12}}>
+            {[{v:days,l:"Days"},{v:hrs,l:"Hours"},{v:mins,l:"Mins"}].map(({v,l})=><div key={l}><div style={{fontSize:32,fontWeight:800,color:t.accent2,fontFamily:"monospace"}}>{String(v).padStart(2,"0")}</div><div style={{fontSize:10,color:t.muted}}>{l}</div></div>)}
+          </div>
+          <button onClick={()=>remove(c.id)} className="btn-ghost" style={{marginTop:8,fontSize:11}}>Remove</button>
+        </div>);
+      })}
+      <div className="card">
+        <div style={{fontWeight:700,color:t.accent2,marginBottom:10}}>Add Countdown</div>
+        <div style={{display:"flex",flexDirection:"column",gap:8}}>
+          <input value={form.label} onChange={e=>setForm(f=>({...f,label:e.target.value}))} placeholder="Event name (e.g. A/L 2026)..."/>
+          <input type="date" value={form.date} onChange={e=>setForm(f=>({...f,date:e.target.value}))}/>
+          <button className="btn-primary" onClick={add}>Add Countdown</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Backup({data,update,t}){
+  const [swStatus,setSwStatus]=useState("checking");
+  useEffect(()=>{ if("serviceWorker" in navigator){ navigator.serviceWorker.getRegistrations().then(regs=>setSwStatus(regs.length>0?"active":"inactive")).catch(()=>setSwStatus("unsupported")); }else{ setSwStatus("unsupported"); } },[]);
+  function exportData(){ const json=JSON.stringify(data,null,2),blob=new Blob([json],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`psh_backup_${today()}.json`;a.click();URL.revokeObjectURL(url); }
+  function importData(e){ const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result);saveData(d);window.location.reload();}catch{alert("Invalid backup file");}};r.readAsText(f); }
+  function clearAll(){ if(confirm("Clear ALL data? This cannot be undone.")){localStorage.removeItem(STORAGE_KEY);window.location.reload();} }
+  const statusColor={active:t.success,inactive:t.warning,unsupported:t.muted,checking:t.muted};
+  const statusLabel={active:"✅ Offline mode active",inactive:"⚠️ Service worker inactive",unsupported:"ℹ️ Browser may not support full offline",checking:"🔄 Checking..."};
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:12}}>
+      <div className="card" style={{border:`1px solid ${statusColor[swStatus]}44`}}>
+        <div style={{fontWeight:700,color:t.accent2,marginBottom:6}}>📡 Offline Status</div>
+        <div style={{fontSize:13,color:statusColor[swStatus]}}>{statusLabel[swStatus]}</div>
+        <div style={{fontSize:12,color:t.muted,marginTop:4}}>All data is stored on-device. Works without internet after first load.</div>
+      </div>
+      <div className="card">
+        <div style={{fontWeight:700,color:t.accent2,marginBottom:8}}>💾 Data Backup</div>
+        <div style={{fontSize:13,color:t.muted,marginBottom:12}}>Export your data as JSON to prevent data loss if you clear browser storage.</div>
+        <button className="btn-primary" style={{width:"100%",marginBottom:8}} onClick={exportData}>⬇ Export Backup JSON</button>
+        <label style={{display:"block",textAlign:"center",background:t.surface,border:`1px solid ${t.border}`,borderRadius:8,padding:"8px",color:t.muted,cursor:"pointer",fontSize:13}}>
+          ⬆ Import Backup JSON<input type="file" accept=".json" onChange={importData} style={{display:"none"}}/>
+        </label>
+      </div>
+      <div className="card" style={{border:`1px solid ${t.danger}44`}}>
+        <div style={{fontWeight:700,color:t.danger,marginBottom:8}}>⚠️ Danger Zone</div>
+        <button className="btn-danger" style={{width:"100%"}} onClick={clearAll}>Clear All Data</button>
+      </div>
+    </div>
+  );
+}
+
+function Settings({data,update,t,theme,setTheme}){
+  function applyTheme(tid){ setTheme(tid); update(d=>({...d,settings:{...d.settings,theme:tid}})); }
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:14}}>
+      <div className="card">
+        <div style={{fontWeight:700,color:t.accent2,marginBottom:12}}>🎨 Themes</div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+          {Object.entries(THEMES).map(([id,th])=>(
+            <button key={id} onClick={()=>applyTheme(id)} style={{background:th.bg,border:`2px solid ${theme===id?th.accent:th.border}`,borderRadius:10,padding:"10px",cursor:"pointer",textAlign:"left",position:"relative"}}>
+              <div style={{display:"flex",gap:4,marginBottom:5}}>{[th.accent,th.accent2,th.success].map((c,i)=><div key={i} style={{width:10,height:10,borderRadius:"50%",background:c}}/>)}</div>
+              <div style={{color:th.text,fontSize:11,fontWeight:600}}>{th.name}</div>
+              {theme===id&&<div style={{position:"absolute",top:5,right:5,fontSize:10,color:th.accent}}>✓</div>}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="card">
+        <div style={{fontWeight:700,color:t.accent2,marginBottom:10}}>⚙️ Study Settings</div>
+        <div style={{display:"flex",alignItems:"center",gap:10}}>
+          <label style={{color:t.muted,fontSize:13,flex:1}}>Daily Study Goal (hours)</label>
+          <input type="number" defaultValue={data.settings?.dailyGoal||8} min={1} max={24} style={{width:70}} onChange={e=>update(d=>({...d,settings:{...d.settings,dailyGoal:Number(e.target.value)}}))}/>
+        </div>
+      </div>
+      <div className="card">
+        <div style={{fontWeight:700,color:t.accent2,marginBottom:8}}>📱 Install as App</div>
+        <div style={{fontSize:13,color:t.muted,lineHeight:1.7}}>
+          <strong style={{color:t.text}}>Android (Chrome):</strong> tap ⋮ menu → "Add to Home screen"<br/>
+          <strong style={{color:t.text}}>iPhone (Safari):</strong> tap Share 📤 → "Add to Home Screen"<br/>
+          <strong style={{color:t.text}}>Desktop (Chrome/Edge):</strong> click install icon in address bar
+        </div>
+      </div>
+      <div className="card" style={{fontSize:13,color:t.muted,lineHeight:1.6}}>
+        <div style={{color:t.accent2,fontWeight:700,marginBottom:4}}>ℹ️ About</div>
+        Pro Study Hub — Ultimate Hybrid Edition<br/>
+        Built for serious students. Study like it's a game. 🎓<br/>
+        All data stored locally — works offline.
+      </div>
+    </div>
+  );
+}
+
+// ─── MOUNT ────────────────────────────────────────────────────────────────────
+const root=ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App/>);
+</script>
+
+<!-- ─── SERVICE WORKER (inline registration) ─────────────────────────────── -->
+<script>
+if("serviceWorker" in navigator) {
+  // Build a SW as a blob URL so everything stays in one file
+  const swCode = `
+    const CACHE = "psh-v1";
+    const PRECACHE = [
+      "https://unpkg.com/react@18/umd/react.production.min.js",
+      "https://unpkg.com/react-dom@18/umd/react-dom.production.min.js",
+      "https://unpkg.com/@babel/standalone/babel.min.js"
+    ];
+
+    self.addEventListener("install", e => {
+      e.waitUntil(
+        caches.open(CACHE).then(cache => cache.addAll(PRECACHE).catch(()=>{}))
+      );
+      self.skipWaiting();
+    });
+
+    self.addEventListener("activate", e => {
+      e.waitUntil(
+        caches.keys().then(keys =>
+          Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
+        )
+      );
+      self.clients.claim();
+    });
+
+    self.addEventListener("fetch", e => {
+      // Cache-first for CDN scripts, network-first for everything else
+      const url = e.request.url;
+      const isCDN = url.includes("unpkg.com") || url.includes("cdnjs");
+      if (isCDN) {
+        e.respondWith(
+          caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
+            const clone = res.clone();
+            caches.open(CACHE).then(c => c.put(e.request, clone));
+            return res;
+          }))
+        );
+      } else {
+        e.respondWith(
+          fetch(e.request).then(res => {
+            const clone = res.clone();
+            caches.open(CACHE).then(c => c.put(e.request, clone));
+            return res;
+          }).catch(() => caches.match(e.request))
+        );
+      }
+    });
+  `;
+
+  const blob = new Blob([swCode], {type: "application/javascript"});
+  const swUrl = URL.createObjectURL(blob);
+
+  navigator.serviceWorker.register(swUrl, {scope: "/"})
+    .then(reg => {
+      console.log("✅ Service Worker registered — app works offline after first load");
+    })
+    .catch(err => {
+      console.warn("SW registration failed (normal in some environments):", err);
+    });
+}
+</script>
+</body>
+</html>
